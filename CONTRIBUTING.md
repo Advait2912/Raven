@@ -1,239 +1,67 @@
 # Contributing to RAVEN
 
-Thank you for your interest in contributing to **RAVEN** (Reasoning-based Autonomous Vulnerability Exploration Network).
+Thanks for taking a look. RAVEN is a local educational lab, and useful contributions are often small: a clearer explanation, a reproducible bug report, a more accessible interface or a regression test.
 
-This guide covers everything you need to get started: setting up your environment, running the project, writing tests, and submitting a pull request.
+## Before opening a change
 
----
+- Check existing issues and PRs to avoid duplicating work.
+- Describe the problem and expected behavior; include a minimal reproduction using the built-in mock application.
+- For larger architecture changes or new dependencies, discuss the approach in an issue first.
+- Never include real credentials, production data or third-party targets in an issue, screenshot or test.
+- Do not run the assessment modules against systems without explicit authorization. Contributions and CI should use the synthetic lab or local fixtures.
 
-## Table of Contents
+## Set up
 
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-- [Running Locally](#running-locally)
-- [Running Tests](#running-tests)
-- [Docker Development](#docker-development)
-- [Pull Request Workflow](#pull-request-workflow)
-- [Code Style & Architecture](#code-style--architecture)
-- [Writing Attack Modules](#writing-attack-modules)
-- [Security Testing Expectations](#security-testing-expectations)
-- [Skill Files](#skill-files)
+Fork this repository, clone your fork, and make a branch from `master`:
 
----
-
-## Prerequisites
-
-- **Python 3.11+** (3.11 and 3.12 are tested in CI)
-- **Git**
-- **Docker** (optional, for container testing)
-- **Ollama** (optional, for AI tutor features — not required for core assessment engine)
-
-## Getting Started
-
-1. **Fork** the repository on GitHub.
-
-2. **Clone** your fork:
-   ```bash
-   git clone https://github.com/<your-username>/Raven.git
-   cd Raven
-   ```
-
-3. **Create a virtual environment:**
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate   # Linux / macOS
-   .venv\Scripts\activate      # Windows
-   ```
-
-4. **Install dependencies:**
-   ```bash
-   pip install -r requirements-dev.txt
-   ```
-
-   `requirements-dev.txt` includes test dependencies (`pytest`) and pulls in `requirements.txt` (runtime deps) automatically.
-
-## Running Locally
-
-Start the RAVEN server:
-```bash
-python -m raven.main
+```sh
+git clone https://github.com/<your-github-username>/Raven.git
+cd Raven
+git checkout -b docs/my-change
+python -m venv .venv
 ```
 
-The server starts on `http://localhost:8000` by default. You can specify a different port:
-```bash
-python -m raven.main --port 9000
+Activate it using `source .venv/bin/activate` on Linux/macOS or `.venv\\Scripts\\Activate.ps1` in Windows PowerShell. Then:
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m raven.main --host 127.0.0.1 --port 8000
 ```
 
-Key endpoints:
-| Endpoint | Description |
-|----------|-------------|
-| `/` | Web dashboard |
-| `/api/health` | Health check |
-| `/api/scan` | Start an IDOR assessment |
-| `/api/scan/status` | Assessment status |
-| `/api/scope` | View/update scope configuration |
+Open [the local dashboard](http://127.0.0.1:8000). Python 3.11 and 3.12 are covered by CI. Ollama is optional; changes to deterministic logic should be testable without a model.
 
-## Running Tests
+## Run the checks
 
-Set `PYTHONPATH` so imports resolve correctly, then run pytest:
-
-```bash
-# Linux / macOS
-PYTHONPATH=. python -m pytest -v
-
-# Windows (PowerShell)
-$env:PYTHONPATH = "."
+```sh
+python -m compileall -q raven attack tests
 python -m pytest -v
-```
-
-### Test categories
-
-| File | What it covers |
-|------|---------------|
-| `tests/test_idor.py` | IDOR module unit tests |
-| `tests/test_api.py` | REST API integration tests (starts a live server) |
-| `tests/test_security.py` | PolicyGate enforcement, scope boundaries, fail-closed behavior |
-
-All tests must pass before a PR can be merged. CI runs the full suite on both Python 3.11 and 3.12.
-
-### Running a single test file
-
-```bash
-PYTHONPATH=. python -m pytest tests/test_security.py -v
-```
-
-## Docker Development
-
-### Build the image
-
-```bash
 docker build -t raven:dev .
+docker run --rm --entrypoint python raven:dev -m pytest -v
 ```
 
-### Run tests inside the container
+Run relevant tests while developing, then the full suite before submitting. All HTTP and container smoke checks use a local server. For a test requiring an LLM, mock the provider where possible instead of relying on a live service.
 
-```bash
-docker run --rm raven:dev python -m pytest -v
-```
+## Design constraints
 
-### Start the server in a container
+- Keep assessment behavior and learning explanations separate. Findings must be backed by recorded evidence and deterministic validation, not an LLM verdict.
+- Preserve scope controls, request limits and fail-closed behavior. Test denied and allowed cases when changing policy.
+- Do not persist secrets in evidence or export real user data.
+- Keep the core runtime standard-library-only unless a new dependency is agreed upon.
+- Follow the existing module interfaces and typed models. Avoid unrelated refactors.
+- Refer to the repository's [subsystem guidance](.agents/) before making architectural changes.
 
-```bash
-docker run -p 8000:8000 raven:dev
-```
+The current web dashboard is designed for a single local user. Do not expand its network exposure as part of a usability or documentation change.
 
-The container includes a `HEALTHCHECK` that polls `/api/health` every 30 seconds.
+## Submit a pull request
 
-## Pull Request Workflow
+1. Keep the diff focused and include a regression test for behavioral changes.
+2. Commit with a clear prefix, such as `docs:`, `fix:`, `feat:` or `test:`.
+3. Push your branch to your fork and open a PR against `master`.
+4. In the PR, describe the problem, what changed, how you tested it and any remaining limitations. Add a screenshot or short recording for UI changes when useful.
+5. Wait for the CI checks and review. Address feedback before merging.
 
-1. **Create a feature branch** from `master`:
-   ```bash
-   git checkout -b feature/my-change
-   ```
+[CI status](https://github.com/Advait2912/Raven/actions/workflows/ci.yml) · [Container CD status](https://github.com/Advait2912/Raven/actions/workflows/cd.yml)
 
-2. **Make your changes.** Follow the architecture guidelines in [`.agents/`](.agents/README.md).
+## Security and reuse
 
-3. **Write or update tests.** Every behavioral change needs a test. Security-related changes need a test in `tests/test_security.py`.
-
-4. **Run the full test suite locally** and make sure everything passes:
-   ```bash
-   PYTHONPATH=. python -m pytest -v
-   ```
-
-5. **Commit** with a descriptive message:
-   ```bash
-   git commit -m "feat: add CORS misconfiguration module"
-   ```
-
-   We use [Conventional Commits](https://www.conventionalcommits.org/) style prefixes:
-   - `feat:` — new feature
-   - `fix:` — bug fix
-   - `docs:` — documentation only
-   - `test:` — adding or updating tests
-   - `ci:` — CI/CD changes
-   - `refactor:` — code restructuring with no behavior change
-
-6. **Push** your branch and **open a Pull Request** against `master`.
-
-7. **Wait for CI.** GitHub Actions runs automatically on every PR:
-   - Python 3.11 + 3.12 matrix tests
-   - Syntax compilation check (`compileall`)
-   - IDOR module standalone execution
-   - API smoke tests against a live server
-   - Docker build + container tests
-
-8. **Request a review.** At least one approval is required before merging. Code Owners review is also required.
-
-> [!IMPORTANT]
-> The `master` branch is protected. Direct pushes are not allowed. All changes must go through a pull request with passing CI and an approved review.
-
-## Code Style & Architecture
-
-- **No external runtime dependencies unless approved.** RAVEN currently runs on the Python standard library only. If you need a new dependency, discuss it in the PR.
-- **PolicyGate is non-negotiable.** Every outbound HTTP request must pass through PolicyGate scope checks. Never bypass or weaken scope enforcement.
-- **Fail closed.** If a security check cannot determine whether an action is safe, it must deny the action.
-- **No credentials in evidence.** All stored evidence must go through the RedactionPipeline (once implemented). Never store raw API keys, tokens, or passwords.
-- **Layer boundaries matter.** Modules in `attack/` must not import from `raven/server/`. The server layer calls down to the core layer, never the reverse.
-
-For detailed architecture rules, read [`.agents/architecture.md`](.agents/architecture.md).
-
-## Writing Attack Modules
-
-Every assessment module must follow the standard interface:
-
-```python
-class MyModule:
-    """Module docstring with OWASP/CWE references."""
-
-    def __init__(self, config: dict):
-        self.config = config
-
-    def run(self, target: str, scope: Scope) -> list[Finding]:
-        # 1. Validate target against scope (PolicyGate)
-        # 2. Perform assessment (passive or active)
-        # 3. Return typed Findings with evidence
-        ...
-```
-
-Key rules:
-- Every finding must include evidence (request/response pairs, timestamps, reproduction steps).
-- Confidence levels must be justified — never inflate severity.
-- Modules must respect the request budget in `Scope`.
-- All network requests must be scope-checked before execution.
-
-For the complete module specification, read [`.agents/attack-modules.md`](.agents/attack-modules.md).
-
-## Security Testing Expectations
-
-RAVEN is a cybersecurity platform. Security-related contributions have higher testing requirements:
-
-| Scenario | Required test |
-|----------|--------------|
-| New attack module | Unit test + integration test with live server |
-| Scope enforcement change | Test in `test_security.py` for allow AND deny cases |
-| New outbound HTTP path | SSRF protection test (once NetworkGateway exists) |
-| Evidence storage change | Redaction and integrity tests |
-| PolicyGate modification | Full regression of `test_security.py` |
-
-> [!CAUTION]
-> CI must never make requests to external hosts. All tests use `localhost` test servers or mock objects. If your test needs a vulnerable target, create a local fixture.
-
-## Skill Files
-
-The [`.agents/`](.agents/) directory contains structured knowledge files that cover every major subsystem. **Read the relevant skill before working on that area:**
-
-| Skill | Read before touching... |
-|-------|------------------------|
-| [`architecture.md`](.agents/architecture.md) | Any core component or new module |
-| [`attack-modules.md`](.agents/attack-modules.md) | Anything in `attack/` |
-| [`trustworthy-ai.md`](.agents/trustworthy-ai.md) | Anything in `raven/ai/` |
-| [`evidence-and-data.md`](.agents/evidence-and-data.md) | Evidence storage, models, or database schema |
-| [`policy-and-security.md`](.agents/policy-and-security.md) | Scope checks, network requests, security boundaries |
-| [`testing.md`](.agents/testing.md) | Tests or CI/CD workflows |
-| [`frontend.md`](.agents/frontend.md) | Anything in `web/` |
-
----
-
-## Questions?
-
-Open an issue on GitHub if something is unclear. We'd rather answer a question than review a PR that went in the wrong direction.
+If you discover a flaw in the lab itself that could put a user's host or data at risk, avoid publishing exploit details in a public issue; contact the repository owner privately. The repository does not currently specify a license. Ask the owner before redistributing or reusing the implementation.
